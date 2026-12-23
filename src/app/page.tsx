@@ -2,6 +2,8 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
+import { SocialIcon } from "@/components/icons/SocialBrandIcons";
+import { PwaInstallButton } from "@/components/pwa/PwaInstallButton";
 import {
   Check,
   CheckCircle2,
@@ -72,7 +74,8 @@ export default function HomePage() {
             <a href="#pricing" className="rounded-full px-3.5 py-1 hover:bg-[var(--bg-subtle)] transition">Pricing</a>
           </nav>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2">
+            <PwaInstallButton variant="pill" className="hidden sm:inline-flex" />
             <button
               onClick={toggleTheme}
               aria-label="Toggle theme"
@@ -95,10 +98,10 @@ export default function HomePage() {
         <div className="mx-auto max-w-3xl text-center">
           <div className="inline-flex items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 py-1 text-xs font-medium text-[var(--text-muted)] mb-6">
             <ShieldCheck className="h-3.5 w-3.5 text-[var(--accent)]" />
-            Approval-first AI Social OS · Embedded Caplocal Video · Remote MCP Server
+            You Approve Every Post · Built-in Video Editor · Works with Claude & ChatGPT
           </div>
           <h1 className="font-serif-display text-5xl sm:text-6xl md:text-7xl leading-[1.03] tracking-tight">
-            Your social channels, mastered while you build.
+            Plan, edit, and schedule every social post in one calm desk.
           </h1>
           <p className="mt-5 text-base sm:text-lg text-[var(--text-muted)] max-w-2xl mx-auto">
             Draft platform-native campaigns with BYOK-proof AI, edit & caption videos locally in your browser with Caplocal, pair Claude or ChatGPT via a one-time MCP key, and publish with every native social setting intact.
@@ -111,11 +114,12 @@ export default function HomePage() {
               Launch Pulse Desk
             </Link>
             <Link
-              href="/desk/settings?tab=mcp"
-              className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card)] px-6 py-3 text-sm font-medium hover:bg-[var(--bg-subtle)] transition"
+              href="/desk/create"
+              className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card)] px-5 py-3 text-sm font-medium hover:bg-[var(--bg-subtle)] transition"
             >
-              Pair Claude / ChatGPT via MCP
+              Write a Post with AI
             </Link>
+            <PwaInstallButton variant="hero" />
           </div>
         </div>
 

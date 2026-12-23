@@ -2,14 +2,15 @@
 
 import React, { useState } from "react";
 import { McpAgentPairingPanel } from "@/components/desk/McpAgentPairingPanel";
+import { SocialIcon } from "@/components/icons/SocialBrandIcons";
 import { PLATFORM_SPECS, type SocialPlatformType } from "@/lib/platforms/schemas";
 
 const TABS = [
-  { id: "mcp", label: "MCP & External AI Agents" },
-  { id: "memory", label: "Brand Memory & Instructions" },
-  { id: "connections", label: "Social Connections (8)" },
-  { id: "autonomy", label: "Autonomy & Alerts" },
-  { id: "byok", label: "BYOK AI Keys & Plan" },
+  { id: "mcp", label: "Connect Claude / ChatGPT" },
+  { id: "memory", label: "Your Brand Voice" },
+  { id: "connections", label: "Social Accounts (8)" },
+  { id: "autonomy", label: "Auto-Publish Rules" },
+  { id: "byok", label: "Your AI Keys & Plan" },
   { id: "themes", label: "Themes & Colors" },
 ] as const;
 
@@ -87,12 +88,15 @@ export default function SettingsPage() {
       {tab === "connections" && (
         <div className="grid gap-4 sm:grid-cols-2">
           {(Object.keys(PLATFORM_SPECS) as SocialPlatformType[]).map((p) => (
-            <div key={p} className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 flex items-center justify-between">
-              <div>
-                <p className="font-semibold text-sm">{PLATFORM_SPECS[p].label}</p>
-                <p className="text-xs text-[var(--text-muted)]">
-                  Official OAuth 2.0 · Max {PLATFORM_SPECS[p].maxChars} chars
-                </p>
+            <div key={p} className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <SocialIcon platform={p} size="lg" />
+                <div className="min-w-0">
+                  <p className="font-semibold text-sm truncate">{PLATFORM_SPECS[p].label}</p>
+                  <p className="text-xs text-[var(--text-muted)] truncate">
+                    Official OAuth 2.0 · Max {PLATFORM_SPECS[p].maxChars} chars
+                  </p>
+                </div>
               </div>
               <button className="rounded-full border border-[var(--border-subtle)] px-3.5 py-1.5 text-xs font-medium hover:bg-[var(--bg-subtle)]">
                 Connect

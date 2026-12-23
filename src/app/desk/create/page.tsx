@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { Sparkles, Send, FileText } from "lucide-react";
 import { PlatformOptionsDrawer } from "@/components/desk/PlatformOptionsDrawer";
+import { SocialIcon } from "@/components/icons/SocialBrandIcons";
 import { PLATFORM_SPECS, type SocialPlatformType } from "@/lib/platforms/schemas";
 
 const ALL_PLATFORMS = Object.keys(PLATFORM_SPECS) as SocialPlatformType[];
@@ -31,7 +32,7 @@ export default function CreateStudioPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="font-serif-display text-3xl">AI Studio & Native Composer</h1>
+          <h1 className="font-serif-display text-3xl">Write & Schedule a Post</h1>
           <p className="text-sm text-[var(--text-muted)]">
             Every run compiles <code>docs/AGENT_INSTRUCTIONS.md</code> + Brand Memory + 3-stage Critic scoring.
           </p>
@@ -60,13 +61,14 @@ export default function CreateStudioPage() {
               setSelectedPlatform(p);
               setPlatformOptions({});
             }}
-            className={`rounded-full px-3.5 py-1.5 text-xs font-medium border transition ${
+            className={`inline-flex items-center gap-1.5 rounded-full pl-1.5 pr-3.5 py-1 text-xs font-medium border transition ${
               selectedPlatform === p
                 ? "bg-[var(--accent)] text-white border-[var(--accent)]"
                 : "border-[var(--border-subtle)] bg-[var(--bg-card)] hover:bg-[var(--bg-subtle)]"
             }`}
           >
-            {PLATFORM_SPECS[p].label}
+            <SocialIcon platform={p} size="sm" />
+            <span>{PLATFORM_SPECS[p].label}</span>
           </button>
         ))}
       </div>
@@ -101,7 +103,7 @@ export default function CreateStudioPage() {
                 onClick={handleDraftDemo}
                 className="rounded-full bg-[var(--accent)] px-4 py-1.5 text-xs font-medium text-white hover:bg-[var(--accent-hover)] transition inline-flex items-center gap-1.5"
               >
-                <Sparkles className="h-3.5 w-3.5" /> Draft with Critic Gate
+                <Sparkles className="h-3.5 w-3.5" /> Generate Draft
               </button>
             </div>
           </div>

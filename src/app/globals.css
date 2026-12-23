@@ -29,6 +29,12 @@
 [data-accent="deep-emerald"] { --accent: #059669; --accent-hover: #047857; --accent-soft: #ecfdf5; }
 [data-accent="graphite-slate"] { --accent: #1e293b; --accent-hover: #0f172a; --accent-soft: #f1f5f9; }
 
+html,
+body {
+  overflow-x: hidden;
+  scroll-behavior: smooth;
+}
+
 body {
   background-color: var(--bg-page);
   color: var(--text-primary);
@@ -42,4 +48,17 @@ body {
 .dot-grid {
   background-image: radial-gradient(color-mix(in srgb, var(--text-muted) 22%, transparent) 1px, transparent 1px);
   background-size: 20px 20px;
+}
+
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
