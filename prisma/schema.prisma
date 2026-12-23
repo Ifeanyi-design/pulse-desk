@@ -1,0 +1,458 @@
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [vector]
+}
+
+// ============================================================================
+// 1. IDENTITY, WORKSPACES & MULTI-BRAND TENANCY
+// ============================================================================
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String?
+  avatarUrl    String?
+  passwordHash String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  memberships  WorkspaceMember[]
+  pairKeys     McpPairKey[]
+  agentTokens  AgentToken[]
+  approvals    PostApprovalEvent[]
+}
+
+model Workspace {
+  id                 String   @id @default(cuid())
+  name               String
+  slug               String   @unique
+  timezoneIana       String   @default("UTC")
+  plan               PlanTier @default(FREE)
+  autonomyPercent    Int      @default(0) // 0 = 100% manual review, 100 = auto-publish above quality gate
+  minQualityScore    Int      @default(85)
+  defaultStructure   String   @default("Concise & direct")
+  businessSummary    String?  @db.Text
+  targetAudience     String?  @db.Text
+  coreTopics         String[] @default([])
+  voiceNotes         String?  @db.Text
+  accentTheme        String   @default("graphite-slate")
+  appearanceMode     String   @default("system")
+  approvalEmail      String?
+  approvalWhatsapp   String?
+  approvalTelegramId String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  members          WorkspaceMember[]
+  brandKits        BrandKit[]
+  brandMemory      BrandMemoryItem[]
+  byokKeys         ByokApiKey[]
+  socialAccounts   SocialAccount[]
+  mediaFolders     MediaFolder[]
+  mediaAssets      MediaAsset[]
+  posts            Post[]
+  stickyIdeas      StickyIdea[]
+  automations      Automation[]
+  mcpPairKeys      McpPairKey[]
+  agentTokens      AgentToken[]
+  agentAuditLogs   AgentAuditLog[]
+  inboxItems       InboxItem[]
+}
+
+enum PlanTier {
+  FREE
+  PROFESSIONAL
+  BUSINESS
+  ENTERPRISE
+}
+
+enum WorkspaceRole {
+  OWNER
+  ADMIN
+  EDITOR
+  APPROVER
+  CLIENT_REVIEWER
+}
+
+model WorkspaceMember {
+  id          String        @id @default(cuid())
+  workspaceId String
+  userId      String
+  role        WorkspaceRole @default(OWNER)
+  createdAt   DateTime      @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, userId])
+}
+
+// ============================================================================
+// 2. BRAND KIT, SEMANTIC BRAND MEMORY (pgvector) & BYOK AI KEYS
+// ============================================================================
+
+model BrandKit {
+  id             String   @id @default(cuid())
+  workspaceId    String
+  name           String   @default("Primary Brand")
+  primaryColor   String   @default("#0f766e")
+  secondaryColor String   @default("#0f172a")
+  accentColor    String   @default("#f59e0b")
+  headingFont    String   @default("Instrument Serif")
+  bodyFont       String   @default("Inter")
+  logoAssetId    String?
+  watermarkPos   String   @default("bottom-right")
+  isDefault      Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+}
+
+model BrandMemoryItem {
+  id          String                      @id @default(cuid())
+  workspaceId String
+  category    String                      // Voice & Tone, Product Facts, Forbidden Words, Winning Hooks, Audience Pain Points
+  content     String                      @db.Text
+  source      String                      @default("manual") // manual | learned_post | learned_analytics | imported
+  priority    Int                         @default(50)
+  embedding   Unsupported("vector(1536)")?
+  createdAt   DateTime                    @default(now())
+  updatedAt   DateTime                    @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, category])
+}
+
+enum AiProvider {
+  OPENAI
+  ANTHROPIC
+  GOOGLE_GEMINI
+  OPENROUTER
+}
+
+model ByokApiKey {
+  id           String     @id @default(cuid())
+  workspaceId  String
+  provider     AiProvider
+  label        String?
+  defaultModel String?
+  encryptedKey String     @db.Text // AES-256-GCM envelope ciphertext
+  keyIv        String
+  keyAuthTag   String
+  keyLast4     String
+  isActive     Boolean    @default(true)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, provider])
+}
+
+// ============================================================================
+// 3. SOCIAL ACCOUNTS & FULL NATIVE POSTING
+// ============================================================================
+
+enum SocialPlatform {
+  LINKEDIN
+  X
+  INSTAGRAM
+  FACEBOOK
+  TIKTOK
+  THREADS
+  YOUTUBE_SHORTS
+  BLUESKY
+}
+
+model SocialAccount {
+  id                     String         @id @default(cuid())
+  workspaceId            String
+  platform               SocialPlatform
+  externalAccountId      String
+  handle                 String
+  displayName            String
+  avatarUrl              String?
+  scopes                 String[]       @default([])
+  encryptedAccessToken   String         @db.Text
+  accessTokenIv          String
+  accessTokenAuthTag     String
+  encryptedRefreshToken  String?        @db.Text
+  refreshTokenIv         String?
+  refreshTokenAuthTag    String?
+  tokenExpiresAt         DateTime?
+  platformCapabilities   Json?          // Cached creator_info (e.g. TikTok privacy_level_options, IG limits)
+  status                 String         @default("connected") // connected | expired | revoked
+  createdAt              DateTime       @default(now())
+  updatedAt              DateTime       @updatedAt
+
+  workspace Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  variants  PostVariant[]
+
+  @@unique([workspaceId, platform, externalAccountId])
+}
+
+enum PostStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  QUEUED
+  PUBLISHING
+  PUBLISHED
+  PAUSED_UNCERTAIN // Single-delivery guard: API timed out or returned ambiguous status
+  FAILED
+}
+
+model Post {
+  id                String     @id @default(cuid())
+  workspaceId       String
+  title             String
+  status            PostStatus @default(DRAFT)
+  sourceType        String     @default("manual") // manual | ai_studio | automation | external_mcp | repurpose
+  sourceRef         String?
+  qualityScore      Int?       // 0-100 AI critic score
+  criticFeedback    Json?
+  scheduledAtUtc    DateTime?
+  timezoneIana      String     @default("UTC")
+  clientReviewToken String?    @unique // Magic-link client review URL
+  createdByAgentId  String?
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
+
+  workspace Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  variants  PostVariant[]
+  approvals PostApprovalEvent[]
+
+  @@index([workspaceId, status])
+  @@index([scheduledAtUtc, status])
+}
+
+model PostVariant {
+  id                String         @id @default(cuid())
+  postId            String
+  socialAccountId   String?
+  platform          SocialPlatform
+  caption           String         @db.Text
+  threadItems       Json?          // Array of follow-up posts for X / Threads / Bluesky
+  firstComment      String?        @db.Text
+  firstCommentDelay Int            @default(0) // Minutes after publish
+  mediaAssetIds     String[]       @default([])
+  platformOptions   Json           @default("{}") // Strictly validated per-platform native settings
+  idempotencyKey    String         @unique @default(cuid())
+  publishStatus     PostStatus     @default(DRAFT)
+  externalPostId    String?
+  externalPostUrl   String?
+  errorMessage      String?        @db.Text
+  publishedAtUtc    DateTime?
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+
+  post          Post               @relation(fields: [postId], references: [id], onDelete: Cascade)
+  socialAccount SocialAccount?     @relation(fields: [socialAccountId], references: [id], onDelete: SetNull)
+  analytics     AnalyticsSnapshot[]
+
+  @@index([postId, platform])
+}
+
+model PostApprovalEvent {
+  id        String   @id @default(cuid())
+  postId    String
+  userId    String?
+  channel   String   // web | whatsapp | telegram | email | magic_link
+  decision  String   // approved | rejected | revision_requested
+  comment   String?  @db.Text
+  createdAt DateTime @default(now())
+
+  post Post  @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+}
+
+// ============================================================================
+// 4. MEDIA LIBRARY (CAPLOCAL + R2 + EXTERNAL AGENT INGESTION)
+// ============================================================================
+
+model MediaFolder {
+  id          String       @id @default(cuid())
+  workspaceId String
+  name        String
+  createdAt   DateTime     @default(now())
+
+  workspace Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  assets    MediaAsset[]
+
+  @@unique([workspaceId, name])
+}
+
+model MediaAsset {
+  id               String   @id @default(cuid())
+  workspaceId      String
+  folderId         String?
+  filename         String
+  mimeType         String
+  sizeBytes        BigInt
+  r2Key            String   @unique
+  publicUrl        String
+  width            Int?
+  height           Int?
+  durationMs       Int?
+  aspectRatio      String?  // "9:16", "4:5", "1:1", "16:9"
+  altText          String?
+  subtitleSrt      String?  @db.Text
+  source           String   @default("upload") // upload | caplocal_processed | ai_generated | external_agent
+  externalAgentId  String?
+  tags             String[] @default([])
+  metadata         Json?
+  createdAt        DateTime @default(now())
+
+  workspace Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  folder    MediaFolder? @relation(fields: [folderId], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, source])
+}
+
+// ============================================================================
+// 5. EXTERNAL AI AGENTS & REMOTE MCP SERVER (ONE-TIME PAIR KEY -> EXPIRY/NEVER)
+// ============================================================================
+
+model McpPairKey {
+  id               String    @id @default(cuid())
+  workspaceId      String
+  createdByUserId  String
+  label            String    // e.g. "Claude Desktop", "ChatGPT Custom Agent"
+  keyPrefix        String    // Non-sensitive prefix for UI display, e.g. "pdpair_9xK2"
+  keyHash          String    @unique // SHA-256 hash of full one-time pair key
+  requestedScopes  String[]  @default(["brand:read", "media:upload", "drafts:create", "posts:schedule"])
+  expiresAt        DateTime  // Short-lived (default 10 minutes)
+  redeemedAt       DateTime?
+  redeemedByClient String?
+  createdAt        DateTime  @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdBy User      @relation(fields: [createdByUserId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, expiresAt])
+}
+
+enum ExternalApprovalPolicy {
+  ALWAYS_APPROVAL_QUEUE // External agent posts land in Pending Approval
+  AUTO_ABOVE_QUALITY    // Follow workspace autonomy slider & quality gate
+  DIRECT_SCHEDULE       // Trusted agent can schedule directly
+}
+
+model AgentToken {
+  id               String                 @id @default(cuid())
+  workspaceId      String
+  createdByUserId  String
+  agentName        String                 // e.g. "Claude Desktop (MacBook)"
+  agentVendor      String?                // claude | chatgpt | cursor | custom
+  tokenPrefix      String                 // e.g. "pdtok_4f8a"
+  tokenHash        String                 @unique // SHA-256 hash of Bearer token
+  scopes           String[]               @default([])
+  approvalPolicy   ExternalApprovalPolicy @default(ALWAYS_APPROVAL_QUEUE)
+  expiresAt        DateTime?              // NULL = Never expire!
+  revokedAt        DateTime?
+  lastUsedAt       DateTime?
+  createdAt        DateTime               @default(now())
+
+  workspace Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdBy User            @relation(fields: [createdByUserId], references: [id], onDelete: Cascade)
+  auditLogs AgentAuditLog[]
+
+  @@index([workspaceId, revokedAt])
+}
+
+model AgentAuditLog {
+  id           String   @id @default(cuid())
+  workspaceId  String
+  agentTokenId String
+  transport    String   // mcp | rest
+  action       String   // e.g. "tools/call:schedule_post", "tools/call:upload_external_media"
+  statusCode   Int
+  summary      String?
+  metadata     Json?
+  createdAt    DateTime @default(now())
+
+  workspace  Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  agentToken AgentToken @relation(fields: [agentTokenId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, createdAt])
+}
+
+// ============================================================================
+// 6. IDEAS, AUTOMATIONS, CLOSED-LOOP ANALYTICS & UNIFIED INBOX
+// ============================================================================
+
+model StickyIdea {
+  id          String           @id @default(cuid())
+  workspaceId String
+  headline    String
+  body        String           @db.Text
+  color       String           @default("amber")
+  status      String           @default("new") // new | in_draft | used
+  platforms   SocialPlatform[] @default([])
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+}
+
+model Automation {
+  id             String           @id @default(cuid())
+  workspaceId    String
+  name           String
+  triggerType    String           // cron | rss | github_release | webhook
+  triggerConfig  Json
+  promptTemplate String           @db.Text
+  platforms      SocialPlatform[] @default([])
+  approvalMode   String           @default("approval_queue") // approval_queue | whatsapp | telegram | auto_above_score
+  isActive       Boolean          @default(true)
+  lastRunAt      DateTime?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+}
+
+model AnalyticsSnapshot {
+  id             String   @id @default(cuid())
+  postVariantId  String
+  impressions    Int      @default(0)
+  reach          Int      @default(0)
+  likes          Int      @default(0)
+  comments       Int      @default(0)
+  shares         Int      @default(0)
+  saves          Int      @default(0)
+  clicks         Int      @default(0)
+  engagementRate Float    @default(0)
+  capturedAt     DateTime @default(now())
+
+  postVariant PostVariant @relation(fields: [postVariantId], references: [id], onDelete: Cascade)
+
+  @@index([postVariantId, capturedAt])
+}
+
+model InboxItem {
+  id              String         @id @default(cuid())
+  workspaceId     String
+  platform        SocialPlatform
+  externalItemId  String
+  itemType        String         // comment | dm | mention
+  authorHandle    String
+  authorName      String?
+  body            String         @db.Text
+  intentScore     Int            @default(0) // 0-100 lead/urgency score
+  status          String         @default("unhandled") // unhandled | replied | archived
+  suggestedReply  String?        @db.Text
+  receivedAt      DateTime       @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, platform, externalItemId])
+}
